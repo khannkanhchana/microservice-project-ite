@@ -8,8 +8,15 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+
     repositories {
         mavenCentral()
+
+        maven {
+            name = 'buf'
+            url = uri('https://buf.build/gen/maven')
+        }
     }
     versionCatalogs {
         libs{

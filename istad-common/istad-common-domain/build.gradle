@@ -1,5 +1,9 @@
 plugins{
     id 'java-common-conventions'
+    id 'java-publication'
 }
-dependencies {}
 
+
+
+version = "1.0.5"
+dependencies {}

@@ -2,7 +2,7 @@ plugins{
     id 'spring-common-conventions'
 }
 dependencies {
-    api('kh.edu.istad:customer-application-service')
+    api(project(':customer-service-domain:customer-application-service'))
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'io.projectreactor:reactor-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'

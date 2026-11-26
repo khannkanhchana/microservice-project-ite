@@ -44,3 +44,13 @@ dependencies {
 tasks.withType(Test).configureEach {
     useJUnitPlatform()
 }
+
+// Library modules (no @SpringBootApplication class) cannot produce an executable boot jar.
+// Build a plain jar for them instead, so they can be consumed by other modules.
+def hasSpringBootApplication = fileTree('src/main/java') { include '**/*.java' }.any { file ->
+    file.readLines().any { it.trim().startsWith('@SpringBootApplication') }
+}
+if (!hasSpringBootApplication) {
+    tasks.named('bootJar') { enabled = false }
+    tasks.named('jar') { enabled = true }
+}

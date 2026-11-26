@@ -1,0 +1,76 @@
+// Convention plugin: publish a module to the Nexus repository.
+//
+// Apply it with `id 'java-publication'` in any module that should be published:
+//   - a `java` / `java-library` module  -> publication "mavenJava" (jar + sources jar)
+//   - a `java-platform` module (BOM)    -> publication "bom"       (pom only)
+//
+// -SNAPSHOT versions go to `maven-snapshots`, everything else to `maven-releases`.
+//
+// Configure in ~/.gradle/gradle.properties (never commit credentials):
+//   nexusUrl=http://localhost:8081
+//   nexusUsername=admin
+//   nexusPassword=<your password>
+//
+// Publish with:  ./gradlew publish
+
+plugins {
+    id 'maven-publish'
+}
+
+def nexusUrl = providers.gradleProperty('nexusUrl').getOrElse('http://localhost:8081')
+
+publishing {
+    repositories {
+        maven {
+            name = 'nexus'
+            // Always publish to the hosted release repository.
+            // Note: maven-releases rejects -SNAPSHOT versions and (by default) re-deploying
+            // an existing version, so bump the module version before each publish.
+            url = uri("${nexusUrl}/repository/maven-releases/")
+            allowInsecureProtocol = nexusUrl.startsWith('http://')
+            credentials {
+                username = providers.gradleProperty('nexusUsername').getOrNull() ?: System.getenv("NEXUS_USER")
+                password = providers.gradleProperty('nexusPassword').getOrNull() ?: System.getenv("NEXUS_PASSWORD")
+            }
+        }
+    }
+}
+
+// maven-releases never overwrites a version (HTTP 409). Instead of failing, skip the upload
+// when this exact version is already in Nexus and remind the developer to bump the version.
+tasks.withType(PublishToMavenRepository).configureEach { task ->
+    onlyIf('version is not yet published to Nexus') {
+        def pub = task.publication
+        def base = task.repository.url.toString().replaceAll('/$', '')
+        def pom = "${base}/${pub.groupId.replace('.', '/')}/${pub.artifactId}/${pub.version}/${pub.artifactId}-${pub.version}.pom"
+        def exists = false
+        try {
+            def conn = (HttpURLConnection) new URL(pom).openConnection()
+            conn.requestMethod = 'HEAD'
+            conn.connectTimeout = 5000
+            conn.readTimeout = 5000
+            exists = conn.responseCode == 200
+            conn.disconnect()
+        } catch (Exception ignored) {
+            // Nexus unreachable -> let the publish run and report the real error
+        }
+        if (exists) {
+            logger.warn("SKIPPED: ${pub.groupId}:${pub.artifactId}:${pub.version} already exists in Nexus. " +
+                    "Bump 'version' in ${project.name}/build.gradle to publish a new release.")
+        }
+        !exists
+    }
+}
+
+plugins.withId('java') {
+    extensions.getByType(JavaPluginExtension).withSourcesJar()
+    publishing.publications.create('mavenJava', MavenPublication) {
+        from components.java
+    }
+}
+
+plugins.withId('java-platform') {
+    publishing.publications.create('bom', MavenPublication) {
+        from components.javaPlatform
+    }
+}

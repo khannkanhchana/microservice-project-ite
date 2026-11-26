@@ -2,5 +2,7 @@ plugins{
     id 'java-common-conventions'
 }
 dependencies {
-    api('kh.edu.istad:istad-common-domain')
+    // BOM published to Nexus manages the versions of our shared libraries
+    api platform('kh.edu.istad:istad-common-bom:1.0.4')
+    api('kh.edu.istad:istad-common-domain')   // version comes from the BOM
 }

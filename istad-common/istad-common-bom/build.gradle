@@ -1,0 +1,63 @@
+// ISTAD Common BOM (Bill of Materials) built with the Gradle Java Platform plugin.
+// It manages versions only - consumers import it and then declare dependencies without versions:
+//
+//   dependencies {
+//       implementation platform('kh.edu.istad:istad-common-bom:1.0.4')
+//       implementation 'kh.edu.istad:istad-common-domain'   // version comes from the BOM
+//   }
+
+plugins {
+    id 'java-platform'
+    id 'java-publication'
+}
+
+group = 'kh.edu.istad'
+version = '1.0.4'
+
+javaPlatform {
+    // A platform normally holds only constraints. allowDependencies() lets it also
+    // import other BOMs (published as <scope>import</scope> in the POM).
+    allowDependencies()
+}
+
+dependencies {
+
+
+
+    // 1) Imported BOMs
+    api platform(libs.spring.boot.bom)
+    api platform(libs.spring.cloud.bom)
+
+    // 2) Version constraints -> <dependencyManagement> entries in the POM
+    constraints {
+        // Our own published modules (their project version is used automatically)
+        api project(':istad-common-domain')
+
+        // Lombok & MapStruct
+        api libs.lombok
+        api libs.mapstruct
+        api libs.mapstruct.processor
+        api libs.mapstruct.annotation.processor
+
+        // Springdoc
+        api libs.springdoc.openapi.starter.webmvc.ui
+        api libs.springdoc.openapi.starter.webflux.ui
+
+        // gRPC / Protobuf
+        api libs.grpc.netty.shaded
+        api libs.grpc.protobuf
+        api libs.grpc.stub
+        api libs.grpc.services
+        api libs.grpc.testing
+        api libs.protobuf.java
+        api libs.grpc.server.spring.boot.starter
+        api libs.grpc.client.spring.boot.starter
+    }
+}
+
+publishing.publications.named('bom', MavenPublication) {
+    pom {
+        name = 'ISTAD Common BOM'
+        description = 'Dependency versions shared by all ISTAD microservices'
+    }
+}

@@ -1,0 +1,31 @@
+# Sonatype Nexus Repository 3
+#   UI / Maven repos : http://localhost:8081
+#   First login      : user "admin", password printed by
+#                      docker exec nexus cat /nexus-data/admin.password
+#
+# Default repositories created by Nexus:
+#   maven-releases   (hosted)  <- we publish release versions here
+#   maven-snapshots  (hosted)  <- we publish -SNAPSHOT versions here
+#   maven-central    (proxy)   <- caches https://repo1.maven.org/maven2/
+#   maven-public     (group)   <- releases + snapshots + central; builds resolve from this
+
+services:
+  nexus:
+    image: sonatype/nexus3:latest
+    container_name: nexus
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      INSTALL4J_ADD_VM_PARAMS: "-Xms1g -Xmx1g -XX:MaxDirectMemorySize=2g"
+    volumes:
+      - nexus-data:/nexus-data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fs http://localhost:8081/service/rest/v1/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+volumes:
+  nexus-data:

@@ -3,12 +3,34 @@ pluginManagement {
 
     repositories {
         gradlePluginPortal()
-        mavenCentral()
+        // Nexus as proxy: maven-public = maven-releases + maven-snapshots + maven-central (proxy)
+        maven {
+            name = 'nexus'
+            def nexusUrl = providers.gradleProperty('nexusUrl').getOrElse('http://localhost:8081')
+            url = uri("${nexusUrl}/repository/maven-public/")
+            allowInsecureProtocol = true
+        }
     }
 }
 dependencyResolutionManagement {
+    // Ignore repositories declared by convention plugins/projects; resolve only through Nexus.
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+
     repositories {
-        mavenCentral()
+        // Nexus serves both our published artifacts (istad-common-bom, istad-common-domain)
+        // and proxies Maven Central.
+        maven {
+            name = 'nexus'
+            def nexusUrl = providers.gradleProperty('nexusUrl').getOrElse('http://localhost:8081')
+            url = uri("${nexusUrl}/repository/maven-public/")
+            allowInsecureProtocol = true
+            if (providers.gradleProperty('nexusUsername').isPresent()) {
+                credentials {
+                    username = providers.gradleProperty('nexusUsername').get()
+                    password = providers.gradleProperty('nexusPassword').getOrElse('')
+                }
+            }
+        }
     }
 
     versionCatalogs {
@@ -27,3 +49,6 @@ include 'customer-service-domain:customer-application-service'
 include 'customer-service-restapi'
 include 'customer-service-persistence'
 include 'customer-service-message'
+
+// istad-common is no longer included as a source build: its artifacts
+// (istad-common-bom, istad-common-domain) are consumed from Nexus instead.

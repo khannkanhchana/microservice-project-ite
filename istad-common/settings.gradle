@@ -3,14 +3,32 @@ pluginManagement {
 
     repositories {
         gradlePluginPortal()
-        mavenCentral()
+        // Nexus as proxy: maven-public = maven-releases + maven-snapshots + maven-central (proxy)
+        maven {
+            name = 'nexus'
+            def nexusUrl = providers.gradleProperty('nexusUrl').getOrElse('http://localhost:8081')
+            url = uri("${nexusUrl}/repository/maven-public/")
+            allowInsecureProtocol = true
+        }
     }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
 
     repositories {
-        mavenCentral()
+        // All Maven dependencies are downloaded through Nexus (it caches Maven Central).
+        maven {
+            name = 'nexus'
+            def nexusUrl = providers.gradleProperty('nexusUrl').getOrElse('http://localhost:8081')
+            url = uri("${nexusUrl}/repository/maven-public/")
+            allowInsecureProtocol = true
+            if (providers.gradleProperty('nexusUsername').isPresent()) {
+                credentials {
+                    username = providers.gradleProperty('nexusUsername').get()
+                    password = providers.gradleProperty('nexusPassword').getOrElse('')
+                }
+            }
+        }
 
         maven {
             name = 'buf'
@@ -30,3 +48,4 @@ include 'istad-common-restapi'
 include 'istad-common-swagger'
 include 'istad-common-webflux'
 include 'istad-common-grpc'
+include 'istad-common-bom'
