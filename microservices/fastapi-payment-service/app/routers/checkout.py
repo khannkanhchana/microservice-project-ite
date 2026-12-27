@@ -16,7 +16,8 @@ def build_router(app):
         """Return the publishable key. The secret key never leaves this service."""
         cfg = app.state.config
         return CheckoutConfig(stripe_publishable_key=cfg.stripe_publishable_key,
-                              stripe_enabled=bool(cfg.stripe_secret_key and cfg.stripe_publishable_key))
+                              stripe_enabled=bool(cfg.stripe_secret_key and cfg.stripe_publishable_key),
+                              bakong_merchant_name=cfg.merchant_name)
 
     @api.get("/shop/profile", tags=["shop profile"], summary="Get my profile", responses=errors(401, 502, 503, 504))
     async def my_profile(customer: UUID = Customer, token: str = Token) -> Profile:

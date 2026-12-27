@@ -59,6 +59,7 @@ class StartStripe(Input):
 class CheckoutConfig(BaseModel):
     stripe_publishable_key: str | None
     stripe_enabled: bool
+    bakong_merchant_name: str | None = None
     ui_modes: list[UiMode] = ["elements", "form", "embedded_page", "hosted_page"]
 
 

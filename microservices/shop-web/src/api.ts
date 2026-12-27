@@ -18,7 +18,7 @@ export type Payment = {
   expires_in_ms: number | null; next_check_in_ms: number | null
   client_secret: string | null; url: string | null
 }
-export type Config = { stripe_publishable_key: string | null; stripe_enabled: boolean }
+export type Config = { stripe_publishable_key: string | null; stripe_enabled: boolean; bakong_merchant_name: string | null }
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const token = accessToken()
