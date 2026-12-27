@@ -76,7 +76,7 @@ You need Docker Desktop, Java 25 (Gradle downloads it) and the Stripe CLI. Run c
 5. Forward Stripe events, copy the printed `whsec_...` into `STRIPE_WEBHOOK_SECRET`, and repeat step 4.
 
    ```powershell
-   stripe listen --forward-to localhost:8000/api/v1/webhooks/stripe
+   stripe listen --events checkout.session.completed,checkout.session.expired,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed --forward-to localhost:8000/api/v1/webhooks/stripe
    ```
 
 Open <http://localhost:3000>. API docs are at <http://localhost:8000/docs>.
@@ -144,11 +144,11 @@ Each row in `payments` stores order, customer, amount, currency, method, status 
 | Work needed | Least | Little | Medium | Most |
 | Use it when | You want the fastest and simplest start | You want Stripe's complete page without a redirect | You want a ready form that matches your colors | You need your own checkout, for example with Bakong next to cards |
 
-The final checkout uses `elements`. Open the others from "Compare Stripe UI modes" on the checkout page, or add `?mode=form` to its address. Stripe's type definitions mark the `form` SDK as requiring beta access, so your account may need approval from Stripe.
+The final checkout uses `elements`. Open the others from "Compare Stripe UI modes" on the checkout page, or add `?mode=form` to its address. Stripe's type definitions mark the `form` SDK as requiring beta access, but it worked in a normal sandbox account.
 
 ## Test cards
 
-Use any future expiry date, any CVC and any postal code.
+Use any future expiry date, any CVC and any postal code. `stripe listen` must be running, otherwise the page stays on "Confirming your payment".
 
 | Card | Expected result |
 |---|---|

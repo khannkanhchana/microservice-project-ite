@@ -161,6 +161,7 @@ def test_ui_modes(shop, mode):
     payment = start(shop, order, mode).json()
     params, options = shop.sessions.created[0]
     assert params["ui_mode"] == mode and params["line_items"][0]["price_data"]["unit_amount"] == 2550
+    assert params["adaptive_pricing"] == {"enabled": False}
     assert options["idempotency_key"].endswith(payment["payment_id"])
     if mode == "hosted_page":
         assert payment["url"] and "success_url" in params and "return_url" not in params

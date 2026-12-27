@@ -52,6 +52,8 @@ class StripeGateway:
         reference = {"payment_id": str(payment_id), "order_id": str(order.orderId)}
         params = {
             "mode": "payment",
+            # Charge exactly the order total in USD instead of a converted local amount.
+            "adaptive_pricing": {"enabled": False},
             "ui_mode": ui_mode,
             "client_reference_id": str(order.orderId),
             "metadata": reference,

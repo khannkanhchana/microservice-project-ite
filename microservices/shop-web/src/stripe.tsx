@@ -41,7 +41,8 @@ function ElementsPayment({ payment, email: known }: { payment: Payment; email: s
   return (
     <form onSubmit={pay} className="stack">
       <label>Email<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></label>
-      <PaymentElement />
+      {/* Link's sign-up box opens after the card number and swallows the first click on Pay. */}
+      <PaymentElement options={{ wallets: { link: 'never' } }} />
       {error && <p className="error" role="alert">{error}</p>}
       <button disabled={busy}>{busy ? 'Processing…' : `Pay ${money(payment.amount)}`}</button>
     </form>
