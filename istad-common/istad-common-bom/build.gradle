@@ -12,7 +12,7 @@ plugins {
 }
 
 group = 'kh.edu.istad'
-version = '1.0.4'
+version = '1.0.7'
 
 javaPlatform {
     // A platform normally holds only constraints. allowDependencies() lets it also

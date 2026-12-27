@@ -23,9 +23,6 @@ publishing {
     repositories {
         maven {
             name = 'nexus'
-            // Always publish to the hosted release repository.
-            // Note: maven-releases rejects -SNAPSHOT versions and (by default) re-deploying
-            // an existing version, so bump the module version before each publish.
             url = uri("${nexusUrl}/repository/maven-releases/")
             allowInsecureProtocol = nexusUrl.startsWith('http://')
             credentials {
@@ -36,8 +33,6 @@ publishing {
     }
 }
 
-// maven-releases never overwrites a version (HTTP 409). Instead of failing, skip the upload
-// when this exact version is already in Nexus and remind the developer to bump the version.
 tasks.withType(PublishToMavenRepository).configureEach { task ->
     onlyIf('version is not yet published to Nexus') {
         def pub = task.publication
