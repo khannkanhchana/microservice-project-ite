@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.clients.bakong_client import Client
+from app.clients.customer_client import CustomerClient, IamClient
 from app.clients.order_client import OrderClient
 from app.clients.stripe_client import StripeGateway
 from app.core.config import Settings
@@ -17,6 +18,7 @@ from app.core.exceptions import Problem
 from app.repositories.payment_repository import Store
 from app.routers import bakong, checkout, khqr, payments
 from app.services.checkout_service import Checkout
+from app.services.profile_service import Profiles
 from app.services.token_service import Tokens
 
 log = logging.getLogger(__name__)
@@ -31,7 +33,11 @@ async def repeat(job, seconds):
             log.exception("Background job failed")
 
 
-def create_app(settings=None, transport=None, order_transport=None, stripe=None, verifier=None):
+def create_app(settings=None, transport=None, platform_transport=None, stripe=None, verifier=None):
+    def platform(url):
+        return httpx.AsyncClient(base_url=url, transport=platform_transport,
+                                 timeout=httpx.Timeout(10, connect=4), trust_env=False)
+
     @asynccontextmanager
     async def lifespan(app):
         config = settings or Settings()
@@ -45,13 +51,16 @@ def create_app(settings=None, transport=None, order_transport=None, stripe=None,
         try:
             async with httpx.AsyncClient(base_url=config.bakong_base_url, transport=transport,
                     timeout=httpx.Timeout(10, connect=4), trust_env=False) as http, \
-                    httpx.AsyncClient(base_url=config.order_service_url, transport=order_transport,
-                    timeout=httpx.Timeout(10, connect=4), trust_env=False) as order_http:
+                    platform(config.order_service_url) as order_http, \
+                    platform(config.customer_service_url) as customer_http, \
+                    platform(config.iam_service_url) as iam_http:
                 app.state.tokens = Tokens(Client(http, reserve), config)
                 app.state.stripe = stripe or StripeGateway(config)
                 app.state.verifier = verifier or TokenVerifier(config)
                 app.state.checkout = Checkout(config, store, app.state.tokens, app.state.stripe,
                                               OrderClient(order_http, config.order_internal_key))
+                app.state.profiles = Profiles(IamClient(iam_http, config.jwt_issuer),
+                                              CustomerClient(customer_http, config.order_internal_key))
                 job = (asyncio.create_task(repeat(app.state.checkout.background, config.background_seconds))
                        if config.background_seconds else None)
                 try:

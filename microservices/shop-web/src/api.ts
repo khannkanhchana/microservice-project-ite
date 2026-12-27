@@ -2,6 +2,9 @@ import { accessToken } from './auth'
 
 export type UiMode = 'elements' | 'form' | 'embedded_page' | 'hosted_page'
 export type Product = { id: string; name: string; price: number; quantity: number }
+export type Profile = {
+  username: string; given_name: string | null; family_name: string | null; email: string; phone_number: string | null
+}
 export type CartItem = { product: Product; quantity: number }
 export type Order = {
   order_id: string; status: string; total: string; currency: string
@@ -38,6 +41,9 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const api = {
   config: () => call<Config>('/checkout/config'),
   products: () => call<Product[]>('/products'),
+  product: (id: string) => call<Product>(`/products/${encodeURIComponent(id)}`),
+  profile: () => call<Profile>('/shop/profile'),
+  completeProfile: (phone_number: string) => call<Profile>('/shop/profile', { phone_number }),
   orders: () => call<Order[]>('/shop/orders'),
   order: (id: string) => call<Order>(`/shop/orders/${id}`),
   place: (address: { street: string; postal_code: string; city: string }, items: CartItem[]) =>

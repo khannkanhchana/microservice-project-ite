@@ -28,6 +28,9 @@ class Settings(BaseSettings):
 
     frontend_url: str = "http://localhost:3000"
     order_service_url: str = "http://localhost:9094"
+    customer_service_url: str = "http://localhost:9091"
+    iam_service_url: str = "http://localhost:9000"
+    # Shared with order-service and customer-service.
     order_internal_key: SecretStr | None = None
     shop_business_id: UUID = UUID("41439ac8-c490-440c-90df-b050360d1893")
     # Access tokens are issued by iam-service. The key URL differs from the issuer inside Docker.

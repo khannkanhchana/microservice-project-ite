@@ -8,6 +8,19 @@ from app.schemas.payment import Status
 UiMode = Literal["hosted_page", "embedded_page", "form", "elements"]
 
 
+class Profile(BaseModel):
+    username: str
+    given_name: str | None
+    family_name: str | None
+    email: str
+    # Missing until the customer completes the profile at checkout.
+    phone_number: str | None
+
+
+class CompleteProfile(Input):
+    phone_number: str = Field(pattern=r"^\+?[0-9]{8,15}$")
+
+
 class CartItem(Input):
     product_id: UUID
     name: str = Field(min_length=1, max_length=255)

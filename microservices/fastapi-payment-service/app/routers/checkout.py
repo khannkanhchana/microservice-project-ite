@@ -1,9 +1,9 @@
 from uuid import UUID
 from fastapi import APIRouter, Request
-from app.core.customer import Customer
+from app.core.customer import Customer, Token
 from app.core.exceptions import Problem, errors
-from app.schemas.checkout import (CheckoutConfig, CheckoutPayment, OrderView, PlaceOrder, StartStripe,
-                                  WebhookResult)
+from app.schemas.checkout import (CheckoutConfig, CheckoutPayment, CompleteProfile, OrderView, PlaceOrder, Profile,
+                                  StartStripe, WebhookResult)
 
 MAX_WEBHOOK_BYTES = 256 * 1024
 
@@ -17,6 +17,16 @@ def build_router(app):
         cfg = app.state.config
         return CheckoutConfig(stripe_publishable_key=cfg.stripe_publishable_key,
                               stripe_enabled=bool(cfg.stripe_secret_key and cfg.stripe_publishable_key))
+
+    @api.get("/shop/profile", tags=["shop profile"], summary="Get my profile", responses=errors(401, 502, 503, 504))
+    async def my_profile(customer: UUID = Customer, token: str = Token) -> Profile:
+        return await app.state.profiles.get(customer, token)
+
+    @api.post("/shop/profile", tags=["shop profile"], summary="Complete my profile",
+              responses=errors(401, 422, 502, 503, 504))
+    async def complete_profile(body: CompleteProfile, customer: UUID = Customer, token: str = Token) -> Profile:
+        """Save the profile in customer-service. An existing profile is returned unchanged."""
+        return await app.state.profiles.register(customer, token, body.phone_number)
 
     @api.post("/shop/orders", tags=["shop orders"], status_code=201, summary="Place an order",
               responses=errors(401, 404, 422, 502, 503, 504))

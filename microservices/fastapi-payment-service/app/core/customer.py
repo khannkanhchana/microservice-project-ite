@@ -35,4 +35,11 @@ async def current_customer(request: Request,
     return await run_in_threadpool(request.app.state.verifier.customer, credentials.credentials)
 
 
+def access_token(credentials: HTTPAuthorizationCredentials | None = Security(bearer)) -> str:
+    if not credentials:
+        raise Problem(401, "Login required")
+    return credentials.credentials
+
+
 Customer = Depends(current_customer)
+Token = Depends(access_token)

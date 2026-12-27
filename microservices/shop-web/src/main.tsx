@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { api, money, type CartItem, type Order, type Product, type UiMode } from './api'
+import { api, money, type CartItem, type Order, type Product, type Profile, type UiMode } from './api'
 import { accessToken, finishLogin, login, logout } from './auth'
 import { BakongPayment } from './bakong'
 import { settled, useLoad, useWatch } from './hooks'
@@ -28,7 +28,7 @@ function Products({ add }: { add: (p: Product) => void }) {
     {!data.length && <p>No products yet.</p>}
     <ul className="grid">{data.map((p) => (
       <li key={p.id} className="card stack">
-        <h2>{p.name}</h2>
+        <h2><Link to={`/products/${p.id}`}>{p.name}</Link></h2>
         <strong>{money(p.price)}</strong>
         <span className="muted">{p.quantity > 0 ? `${p.quantity} in stock` : 'Out of stock'}</span>
         <button disabled={p.quantity < 1} onClick={() => add(p)}>Add to cart</button>
@@ -37,7 +37,33 @@ function Products({ add }: { add: (p: Product) => void }) {
   </>
 }
 
+function ProductPage({ id, add }: { id: string; add: (p: Product) => void }) {
+  const { data: p, error, reload } = useLoad(() => api.product(id), [id])
+  const [added, setAdded] = useState(false)
+  if (error) return <div className="stack"><Failure text={error} retry={reload} /><Link to="/">All products</Link></div>
+  if (!p) return <p role="status">Loading product…</p>
+  return <div className="stack">
+    <Link to="/">All products</Link>
+    <section className="card stack">
+      <h1>{p.name}</h1>
+      <strong className="amount">{money(p.price)}</strong>
+      <span>{p.quantity > 0 ? `${p.quantity} in stock` : 'Out of stock'}</span>
+      <small className="muted break">Product ID: {p.id}</small>
+      <button disabled={p.quantity < 1} onClick={() => { add(p); setAdded(true) }}>Add to cart</button>
+      {added && <p role="status">Added. <Link to="/cart">Go to cart</Link></p>}
+    </section>
+  </div>
+}
+
+const Contact = ({ profile }: { profile: Profile }) => (
+  <p>{[profile.given_name, profile.family_name].filter(Boolean).join(' ') || profile.username}<br />
+    <span className="muted break">{profile.email}{profile.phone_number && <><br />{profile.phone_number}</>}</span></p>
+)
+
 function Cart({ cart, change }: { cart: CartItem[]; change: (items: CartItem[]) => void }) {
+  const loggedIn = !!accessToken()
+  const { data: profile, error: profileError, reload } = useLoad(async () => (loggedIn ? api.profile() : null), [loggedIn])
+  const [phone, setPhone] = useState('')
   const [address, setAddress] = useState({ street: '', postal_code: '', city: 'Phnom Penh' })
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -47,6 +73,7 @@ function Cart({ cart, change }: { cart: CartItem[]; change: (items: CartItem[]) 
     if (!accessToken()) return login('/cart')
     setBusy(true)
     try {
+      if (!profile?.phone_number) await api.completeProfile(phone.replace(/[\s-]/g, ''))
       const order = await api.place(address, cart)
       change([])
       go(`/checkout/${order.order_id}`)
@@ -75,12 +102,21 @@ function Cart({ cart, change }: { cart: CartItem[]; change: (items: CartItem[]) 
         </li>
       ))}<li className="total"><span>Total</span><span>{money(cart.reduce((sum, i) => sum + i.product.price * i.quantity, 0))}</span></li></ul>
       <form className="card stack" onSubmit={place}>
+        {loggedIn && <>
+          <h2>Your details</h2>
+          {profileError ? <Failure text={profileError} />
+            : !profile ? <p role="status">Loading your profile…</p>
+            : <Contact profile={profile} />}
+          {profileError && <button type="button" onClick={reload}>Load my profile again</button>}
+          {profile && !profile.phone_number && <label>Phone number<input required type="tel" value={phone} autoComplete="tel"
+            pattern="\+?[0-9 \-]{8,20}" title="8 to 15 digits" onChange={(e) => setPhone(e.target.value)} /></label>}
+        </>}
         <h2>Delivery address</h2>
         {field('street', 'Street', 'street-address')}
         {field('postal_code', 'Postal code', 'postal-code')}
         {field('city', 'City', 'address-level2')}
         {error && <p className="error" role="alert">{error}</p>}
-        <button disabled={busy}>{busy ? 'Placing order…' : accessToken() ? 'Place order' : 'Log in to place order'}</button>
+        <button disabled={busy || (loggedIn && !profile)}>{busy ? 'Placing order…' : accessToken() ? 'Place order' : 'Log in to place order'}</button>
       </form>
     </div>
   </>
@@ -104,9 +140,11 @@ const MODES: Record<UiMode, string> = {
 function Checkout({ id, mode }: { id: string; mode: UiMode }) {
   const { data: order, error, reload } = useLoad(() => api.order(id), [id])
   const { data: config } = useLoad(api.config, [])
+  const { data: profile, error: profileError } = useLoad(api.profile, [])
   const [method, setMethod] = useState<'bakong' | 'stripe'>(mode === 'elements' ? 'bakong' : 'stripe')
   if (error) return <Failure text={error} retry={reload} />
-  if (!order || !config) return <p role="status">Loading order…</p>
+  // A profile problem must not stop the payment of an existing order.
+  if (!order || !config || (!profile && !profileError)) return <p role="status">Loading order…</p>
   if (order.status !== 'PENDING') return <OrderPage id={id} />
   return <>
     <h1>Checkout</h1>
@@ -118,11 +156,12 @@ function Checkout({ id, mode }: { id: string; mode: UiMode }) {
           <label><input type="radio" name="method" checked={method === 'stripe'} onChange={() => setMethod('stripe')} />Card and more</label>
         </fieldset>
         {method === 'bakong' ? <BakongPayment order={id} />
-          : config.stripe_enabled ? <StripePayment order={id} mode={mode} publishableKey={config.stripe_publishable_key!} />
+          : config.stripe_enabled ? <StripePayment order={id} mode={mode} email={profile?.email ?? ''} publishableKey={config.stripe_publishable_key!} />
           : <p className="error" role="alert">Stripe is not set up yet. Add the Stripe test keys to the payment service.</p>}
       </section>
       <div className="stack">
         <Summary order={order} />
+        {profile && <section className="card stack"><h2>Your details</h2><Contact profile={profile} /></section>}
         <details className="card"><summary>Compare Stripe UI modes</summary>
           <ul className="stack">{(Object.keys(MODES) as UiMode[]).map((m) => (
             <li key={m}>{m === mode ? <strong>{MODES[m]}</strong> : <a href={`/checkout/${id}?mode=${m}`}>{MODES[m]}</a>}</li>
@@ -202,6 +241,7 @@ function App() {
     : section === 'checkout' && id ? guarded(<Checkout key={id} id={id} mode={mode && mode in MODES ? mode : 'elements'} />)
     : section === 'orders' && id && page === 'result' ? guarded(<Result id={id} payment={url.searchParams.get('payment')} />)
     : section === 'orders' ? guarded(id ? <OrderPage id={id} /> : <Orders />)
+    : section === 'products' && id ? <ProductPage key={id} id={id} add={add} />
     : <Products add={add} />
   return <>
     <header><Link to="/" className="brand">ISTAD Shop</Link><nav>

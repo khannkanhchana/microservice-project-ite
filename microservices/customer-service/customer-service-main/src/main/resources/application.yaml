@@ -1,4 +1,13 @@
+# Shared with the payment service. Empty disables /internal/customers.
+customer:
+  internal-api-key: ${ORDER_INTERNAL_KEY:}
+
 spring:
+  config:
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+      - optional:file:../../../.env[.properties]
   kafka:
     bootstrap-servers: localhost:9092
     producer:

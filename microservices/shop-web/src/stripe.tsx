@@ -19,9 +19,9 @@ const appearance: Appearance = {
 
 const result = (p: Payment) => `/orders/${p.order_id}/result?payment=${p.payment_id}`
 
-function ElementsPayment({ payment }: { payment: Payment }) {
+function ElementsPayment({ payment, email: known }: { payment: Payment; email: string }) {
   const state = useCheckoutElements()
-  const [email, setEmail] = useState('')
+  const [email, setEmail] = useState(known)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   if (state.type === 'loading') return <p role="status">Loading payment methods…</p>
@@ -65,7 +65,7 @@ function FormPayment({ payment }: { payment: Payment }) {
   </>
 }
 
-export function StripePayment({ order, mode, publishableKey }: { order: string; mode: UiMode; publishableKey: string }) {
+export function StripePayment({ order, mode, email, publishableKey }: { order: string; mode: UiMode; email: string; publishableKey: string }) {
   const { data: payment, error, reload } = useLoad(() => api.stripe(order, mode), [order, mode])
   const sdk = useMemo(() => getStripe(publishableKey), [publishableKey])
   if (error) return <div className="stack"><p className="error" role="alert">{error}</p><button onClick={reload}>Try again</button></div>
@@ -82,7 +82,7 @@ export function StripePayment({ order, mode, publishableKey }: { order: string; 
   )
   return (
     <CheckoutElementsProvider key={clientSecret} stripe={sdk} options={{ clientSecret, elementsOptions: { appearance } }}>
-      <ElementsPayment payment={payment} />
+      <ElementsPayment payment={payment} email={email} />
     </CheckoutElementsProvider>
   )
 }

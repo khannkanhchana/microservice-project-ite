@@ -24,6 +24,8 @@ services:
       DATABASE_URL: postgresql+psycopg://payments:${PAYMENT_DB_PASSWORD}@payment-db:5432/payments
       # The Java services run on the host.
       ORDER_SERVICE_URL: http://host.docker.internal:9094
+      CUSTOMER_SERVICE_URL: http://host.docker.internal:9091
+      IAM_SERVICE_URL: http://host.docker.internal:9000
       JWT_JWKS_URL: http://host.docker.internal:9000/oauth2/jwks
     extra_hosts:
       - "host.docker.internal:host-gateway"

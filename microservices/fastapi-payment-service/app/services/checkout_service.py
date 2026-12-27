@@ -71,7 +71,9 @@ class Checkout:
         return order, rows, still_open
 
     async def start_bakong(self, customer, order_id):
-        order, rows, _ = await self.payable(customer, order_id)
+        order, rows, still_open = await self.payable(customer, order_id)
+        for row, _ in still_open:
+            await self.close_stripe(row)
         previous = [r for r in rows if r["method"] == "bakong"]
         for r in previous:
             payment, _ = await run(self.store.read, r["id"])
@@ -87,12 +89,16 @@ class Checkout:
         return self.bakong_view(payment, await run(self.store.row, payment.payment_id), image=True)
 
     async def start_stripe(self, customer, order_id, ui_mode):
-        order, _, still_open = await self.payable(customer, order_id)
+        order, rows, still_open = await self.payable(customer, order_id)
+        for row in rows:
+            # The customer may have just paid the QR and then chosen a card.
+            if row["method"] == "bakong" and row["state"] == Status.PENDING:
+                if (await self.status(customer, row["id"])).status == Status.PAID:
+                    raise Problem(409, "This order is already paid or closed")
         for row, session in still_open:
             if row["ui_mode"] == ui_mode:
                 return self.stripe_view(row, session)
-            await self.stripe.expire(row["session_id"])
-            await run(self.store.finish_stripe, row["id"], Status.CANCELLED)
+            await self.close_stripe(row)
         payment_id = uuid4()
         # Saved first, so the webhook always finds the payment.
         await run(self.store.add_stripe, payment_id, order.orderId, customer, order.totalAmount, "USD",
@@ -104,6 +110,11 @@ class Checkout:
             raise
         await run(self.store.attach_session, payment_id, session.id)
         return self.stripe_view(await run(self.store.row, payment_id), session)
+
+    async def close_stripe(self, row):
+        """Make an open Stripe page unpayable, so one order has one way to pay at a time."""
+        await self.stripe.expire(row["session_id"])
+        await run(self.store.finish_stripe, row["id"], Status.CANCELLED)
 
     # Watching a payment
 
@@ -179,10 +190,19 @@ class Checkout:
             try:
                 await self.orders.mark_paid(row["order_id"])
                 await run(self.store.mark_notified, row["id"])
+                await self.close_others(row)
             except Problem as error:
                 log.error("Order %s not updated: %s", row["order_id"], error.message)
                 if error.status == 409:  # The order was cancelled. Retrying cannot help.
                     await run(self.store.flag_review, row["id"])
+
+    async def close_others(self, paid):
+        for row in await run(self.store.for_order, paid["order_id"]):
+            if row["method"] == "stripe" and row["state"] == Status.PENDING and row["session_id"]:
+                try:
+                    await self.close_stripe(row)
+                except Problem as error:  # Already completed: the webhook flags the double payment.
+                    log.warning("Session of paid order %s not closed: %s", paid["order_id"], error.message)
 
     async def background(self):
         try:

@@ -38,6 +38,13 @@ public class Customer extends AggregateRoot<CustomerId> {
         status = CustomerStatus.ACTIVE;
     }
 
+    /** The ID comes from iam-service, so the profile, the login and the orders share one customer ID. */
+    public void registerCustomer(CustomerId id){
+        validateCustomer();
+        super.setId(id);
+        status = CustomerStatus.ACTIVE;
+    }
+
     public void validateCustomer(){
         if (super.getId() != null){
             throw new CustomerDomainException("Customer id must be null");

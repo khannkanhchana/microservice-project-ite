@@ -1,5 +1,6 @@
 package kh.edu.istad.platform.customer.domain.service;
 
+import kh.edu.istad.common.domain.valueobject.CustomerId;
 import kh.edu.istad.platform.customer.domain.entity.Customer;
 import kh.edu.istad.platform.customer.domain.event.CustomerDeactivatedEvent;
 import kh.edu.istad.platform.customer.domain.event.CustomerInitiatedEvent;
@@ -12,6 +13,12 @@ public class CustomerDomainServiceImpl implements CustomerDomainService{
     @Override
     public CustomerInitiatedEvent initiateCustomer(Customer customer) {
         customer.initiateCustomer();
+        return new CustomerInitiatedEvent(customer, ZonedDateTime.now(ZoneId.of("UTC")));
+    }
+
+    @Override
+    public CustomerInitiatedEvent registerCustomer(Customer customer, CustomerId id) {
+        customer.registerCustomer(id);
         return new CustomerInitiatedEvent(customer, ZonedDateTime.now(ZoneId.of("UTC")));
     }
 

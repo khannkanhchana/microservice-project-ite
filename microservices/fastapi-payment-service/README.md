@@ -6,6 +6,8 @@ One FastAPI service that accepts Bakong KHQR and Stripe payments for the ISTAD p
 Browser ── shop-web :3000 ─┬─ login ───────── iam-service :9000
                            ├─ products ────── product-service :8085
                            └─ orders, pay ─── payment-service :8000 ─┬─ order-service :9094 (X-Internal-Key)
+                                                                     ├─ customer-service :9091 (X-Internal-Key)
+                                                                     ├─ iam-service :9000 (keys, user info)
                                                                      ├─ PostgreSQL :5544
                                                                      ├─ Bakong Open API
 Stripe ── signed webhook ──────────────────── payment-service        └─ Stripe API
@@ -16,7 +18,7 @@ Stripe ── signed webhook ─────────────────
 | `app/routers/` | HTTP endpoints |
 | `app/schemas/` | Pydantic requests and responses |
 | `app/services/` | KHQR encoder (`khqr_service.py`), hand-written CRC-16 and MD5 (`checksums.py`), payment checks, checkout |
-| `app/clients/` | `bakong_client.py`, `stripe_client.py`, `order_client.py` |
+| `app/clients/` | `bakong_client.py`, `stripe_client.py`, `order_client.py`, `customer_client.py` |
 | `app/repositories/`, `app/models/` | PostgreSQL |
 
 The Java `payment-service` handles customer credit and is not used here.
@@ -40,27 +42,29 @@ You need Docker Desktop, Java 25 (Gradle downloads it) and the Stripe CLI. Run c
    python -c "import secrets; print(secrets.token_urlsafe(32))"   # one value per key
    ```
 
-3. Start the Java services, each in its own terminal (or run them from IntelliJ).
+   The root `.env` also needs the database of customer-service. Copy the password from the order-service settings.
 
-   ```powershell
-   ./gradlew -p microservices :product-service:product-service-main:bootRun
-   ./gradlew -p microservices :order-service:order-service-main:bootRun
+   ```
+   ORDER_INTERNAL_KEY=<same value in both files>
+   CUSTOMER_DB_URL=r2dbc:postgresql://localhost:9543/db_customer
+   CUSTOMER_DB_USERNAME=iteuser
+   CUSTOMER_DB_PASSWORD=
    ```
 
-   iam-service compiles its pages at runtime and needs their absolute path when Gradle starts it:
+3. Build and start the four Java services. Each opens its own minimized window. Close a window to stop that service.
 
    ```powershell
-   $iam = "$PWD/microservices/iam-service"
-   $env:GG_JTE_TEMPLATELOCATION = "$iam/iam-web/src/main/jte"
-   $env:GG_JTE_CLASSDIRECTORY = "$iam/build/jte-classes"
-   ./gradlew -p microservices :iam-service:iam-main:bootRun
+   ./gradlew -p microservices :product-service:product-service-main:bootJar :order-service:order-service-main:bootJar :customer-service:customer-service-main:bootJar :iam-service:iam-main:classes
+   powershell -ExecutionPolicy Bypass -File microservices/fastapi-payment-service/start-services.ps1
    ```
 
-   If it stops with a Liquibase checksum error, `db_oauth2` was migrated by a newer branch. Use a separate database instead of clearing the checksums:
+   They need about 1.5 GB of free memory. Nexus can be stopped after the build. Kafka is optional: without it, customer-service saves the profile and logs that the event was not sent.
+
+   If iam-service stops with a Liquibase checksum error, `db_oauth2` was migrated by a newer branch. Use a separate database instead of clearing the checksums:
 
    ```powershell
    docker exec ite-postgres psql -U iteuser -d postgres -c "CREATE DATABASE db_oauth2_a08"
-   $env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:9543/db_oauth2_a08"
+   powershell -ExecutionPolicy Bypass -File microservices/fastapi-payment-service/start-services.ps1 -IamDatabase db_oauth2_a08
    ```
 
 4. Start the payment service, its database and the website.
@@ -84,6 +88,11 @@ Tests: `uv run pytest` in this folder (SQLite). To run them on PostgreSQL, set `
 `$TOKEN` is the customer's access token from iam-service.
 
 ```bash
+# My profile. Name and email come from iam-service; the phone number is asked once and saved in customer-service.
+curl localhost:8000/api/v1/shop/profile -H "Authorization: Bearer $TOKEN"
+curl -X POST localhost:8000/api/v1/shop/profile -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"phone_number":"012345678"}'
+
 # Place an order. The price comes from product-service, not from the request.
 curl -X POST localhost:8000/api/v1/shop/orders -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
   -d '{"street":"1 St","postal_code":"12000","city":"Phnom Penh","items":[{"product_id":"<uuid>","name":"MacBook","quantity":1}]}'
@@ -118,6 +127,8 @@ curl -X POST localhost:8000/api/v1/payments/verify-pending -H "X-API-Key: $API_K
 **Bakong.** The service asks NBC for the QR's MD5 and marks the payment as paid only if receiver, currency and amount all match. The website may poll every 3 seconds, but NBC is asked only after 10, 20, 40, 80 seconds and so on. Every request is counted in PostgreSQL and stops at 100 per day. A background job checks due payments with one MD5 list request, so closing the page does not lose a payment. An HTTP 401 renews the token and resends the request once. See [API.md](API.md) for the Bakong operations.
 
 **Stripe.** Only the signed webhook marks a payment as paid, after comparing session, amount and currency. The result page shows "Confirming your payment" until then, because anyone can open that address.
+
+**One order, one payment.** Choosing another method or paying the QR closes the open Stripe page, and choosing a card first checks the QR. A QR cannot be withdrawn from a bank app, so a customer could still pay it after paying by card.
 
 **Order.** The service then calls order-service, and retries in the background if it is down. If a customer pays twice, or pays a cancelled order, the row gets `needs_review = true` and must be refunded by a person.
 

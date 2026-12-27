@@ -10,7 +10,9 @@ import lombok.RequiredArgsConstructor;
 
 import java.util.List;
 
+import io.grpc.StatusRuntimeException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -40,8 +42,17 @@ public class ProductController {
         return ProductResponseDto.fromGrpcResponse(grpcResponse);
     }
 
+    @ExceptionHandler(StatusRuntimeException.class)
+    public ProblemDetail handleGrpcError(StatusRuntimeException exception) {
+        return switch (exception.getStatus().getCode()) {
+            case NOT_FOUND -> ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, "Product not found");
+            case INVALID_ARGUMENT -> ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Invalid product request");
+            default -> ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "Product service unavailable");
+        };
+    }
+
     @GetMapping("/{id}")
-    public ProductResponseDto getProductById(@PathVariable String id) {
+    public ProductResponseDto getProductById(@PathVariable("id") String id) {
         ProductResponse grpcResponse = productGrpcClient.getProductById(id);
         return ProductResponseDto.fromGrpcResponse(grpcResponse);
     }

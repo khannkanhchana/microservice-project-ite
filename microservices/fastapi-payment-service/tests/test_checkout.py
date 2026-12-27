@@ -28,10 +28,11 @@ def token(customer=ALICE, key=PRIVATE, **change):
 
 
 class Orders:
-    """In-memory order-service."""
+    """In-memory order-service, customer-service and iam-service."""
 
     def __init__(self):
         self.orders, self.down, self.paid_calls = {}, False, 0
+        self.profiles, self.user = {}, ALICE
 
     def add(self, customer=ALICE, total="25.50", status="PENDING"):
         uid = str(uuid4())
@@ -43,8 +44,16 @@ class Orders:
         if self.down:
             raise httpx.ConnectError("down")
         path = request.url.path
+        if path == "/userinfo":
+            assert request.headers["host"] == "localhost:9000" and "x-internal-key" not in request.headers
+            return httpx.Response(200, json=dict(sub=str(self.user), preferred_username="alice", email="alice@example.com"))
         if request.headers.get("x-internal-key") != "k"*32:
             return httpx.Response(401)
+        if path.startswith("/internal/customers/"):
+            uid = path.rsplit("/", 1)[1]
+            if request.method == "POST":
+                self.profiles.setdefault(uid, dict(customerId=uid) | json.loads(request.content))
+            return httpx.Response(200, json=self.profiles[uid]) if uid in self.profiles else httpx.Response(404)
         if path == "/internal/orders" and request.method == "POST":
             body = json.loads(request.content)
             return httpx.Response(201, json=dict(orderId=self.add(body["customerId"])))
@@ -242,6 +251,45 @@ def test_new_qr_after_expiry(shop, monkeypatch):
     assert second["payment_id"] != first["payment_id"] and second["qr"] != first["qr"]
 
 
+def test_profile(shop):
+    path = "/api/v1/shop/profile"
+    assert shop.get(path).json() == dict(username="alice", given_name=None, family_name=None,
+                                         email="alice@example.com", phone_number=None)
+    assert shop.post(path, json=dict(phone_number="abc")).status_code == 422
+    assert shop.post(path, json=dict(phone_number="012345678", email="evil@example.com")).status_code == 422
+    saved = shop.post(path, json=dict(phone_number="012345678")).json()
+    assert saved["phone_number"] == "012345678" and saved["given_name"] == saved["family_name"] == "alice"
+    assert shop.get(path).json() == saved and list(shop.orders.profiles) == [str(ALICE)]
+    assert shop.get(path, headers=token(BOB)).status_code == 401  # iam-service named another user
+    shop.orders.down = True
+    assert shop.get(path).status_code == 503
+    shop.headers.pop("Authorization")
+    assert shop.get(path).status_code == 401
+
+
+def test_only_one_way_to_pay_stays_open(shop):
+    order = shop.orders.add()
+    card = start(shop, order).json()
+    qr = shop.post(f"{CHECKOUT}/orders/{order}/bakong").json()
+    assert shop.sessions.sessions["cs_test_1"].status == "expired"
+    assert watch(shop, card).json()["status"] == "CANCELLED"
+    # The QR is paid, but the customer opens the card form before the page noticed.
+    shop.nbc.append(reply(TX | {"amount": 25.5}))
+    assert start(shop, order).status_code == 409 and len(shop.sessions.created) == 1
+    assert watch(shop, qr).json()["status"] == "PAID" and shop.orders.paid_calls == 1
+
+
+def test_paid_qr_closes_open_card_page(shop):
+    order = shop.orders.add()
+    qr = shop.post(f"{CHECKOUT}/orders/{order}/bakong").json()
+    shop.nbc.append(reply(code=1))
+    card = start(shop, order).json()
+    shop.nbc.append(reply(TX | {"amount": 25.5}))
+    assert watch(shop, qr).json()["status"] == "PAID"
+    assert shop.sessions.sessions["cs_test_1"].status == "expired"
+    assert watch(shop, card).json()["status"] == "CANCELLED"
+
+
 def test_order_service_outage_is_retried(shop):
     order = shop.orders.add()
     payment = start(shop, order).json()
@@ -256,6 +304,7 @@ def test_order_service_outage_is_retried(shop):
 def test_double_payment_and_cancelled_order_need_review(shop):
     order = shop.orders.add()
     qr = shop.post(f"{CHECKOUT}/orders/{order}/bakong").json()
+    shop.nbc.append(reply(code=1))  # Choosing a card first checks whether the QR was paid.
     hook(shop, start(shop, order).json())
     shop.nbc.append(reply(TX | {"amount": 25.5}))
     assert watch(shop, qr).json()["status"] == "PAID"
