@@ -6,6 +6,9 @@ param(
     [switch]$Check   # Only show what would start.
 )
 $ErrorActionPreference = 'Stop'
+$logs = Join-Path $env:TEMP 'istad-services'
+New-Item -ItemType Directory -Force $logs | Out-Null
+$started = @()
 $root = (Resolve-Path "$PSScriptRoot/../..").Path
 $java = Get-ChildItem "$HOME/.gradle/jdks/*25*/bin/java.exe" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
 if (-not $java) { $java = 'java' }   # Needs Java 25 on PATH.
@@ -23,7 +26,8 @@ foreach ($service in @(@{ Name = 'product-service'; Port = 8085 }, @{ Name = 'or
     if (-not (Test-Path "$root/$jar")) { throw "Build first: ./gradlew -p microservices :${name}:$name-main:bootJar" }
     "Starting $name on port $($service.Port)"
     if (-not $Check) {
-        Start-Process $java -ArgumentList '-Xmx256m', '-XX:+UseSerialGC', '-jar', $jar -WorkingDirectory $root -WindowStyle Minimized
+        Start-Process $java -ArgumentList '-Xmx256m', '-XX:+UseSerialGC', '-jar', $jar -WorkingDirectory $root -WindowStyle Minimized -RedirectStandardOutput "$logs/$name.log"
+        $started += @{ Name = $name; Port = $service.Port }
     }
 }
 
@@ -36,7 +40,27 @@ else {
     $env:SPRING_DATASOURCE_URL = "jdbc:postgresql://localhost:9543/$IamDatabase"
     $env:JAVA_TOOL_OPTIONS = '-Xmx256m -XX:+UseSerialGC'
     if (-not $Check) {
-        Start-Process "$root/gradlew.bat" -ArgumentList '--offline', '-p', 'microservices', ':iam-service:iam-main:bootRun' -WorkingDirectory $root -WindowStyle Minimized
+        Start-Process "$root/gradlew.bat" -ArgumentList '--offline', '-p', 'microservices', ':iam-service:iam-main:bootRun', '--console=plain' -WorkingDirectory $root -WindowStyle Minimized -RedirectStandardOutput "$logs/iam-service.log"
+        $started += @{ Name = 'iam-service'; Port = 9000 }
     }
 }
-'Wait about a minute, then open http://localhost:3000'
+if ($Check) { return }
+
+$deadline = (Get-Date).AddMinutes(3)
+$failed = $false
+foreach ($service in $started) {
+    $log = "$logs/$($service.Name).log"
+    while (-not (Test-Port $service.Port)) {
+        $stopped = Select-String -Path $log -Pattern 'Application run failed|BUILD FAILED' -Quiet -ErrorAction SilentlyContinue
+        if ($stopped -or (Get-Date) -gt $deadline) {
+            $failed = $true
+            Write-Host "FAILED  $($service.Name). Full log: $log" -ForegroundColor Red
+            Select-String -Path $log -Pattern 'Caused by:|error:' | Select-Object -Last 1 | ForEach-Object { Write-Host "  $($_.Line)" }
+            break
+        }
+        Start-Sleep 1
+    }
+    if (Test-Port $service.Port) { Write-Host "READY   $($service.Name)" -ForegroundColor Green }
+}
+if ($failed) { exit 1 }
+'All services are ready. Open http://localhost:3000'

@@ -70,7 +70,11 @@ spring:
             user-name-attribute: id
 
           telegram:
-            issuer-uri: "https://oauth.telegram.org"
+            # Explicit addresses. With issuer-uri, iam-service cannot start while Telegram is unreachable.
+            # FederatedOidcUserService checks the token issuer.
+            authorization-uri: "https://oauth.telegram.org/auth"
+            token-uri: "https://oauth.telegram.org/token"
+            jwk-set-uri: "https://oauth.telegram.org/.well-known/jwks.json"
             user-name-attribute: sub
 
   datasource:

@@ -51,7 +51,7 @@ You need Docker Desktop, Java 25 (Gradle downloads it) and the Stripe CLI. Run c
    CUSTOMER_DB_PASSWORD=
    ```
 
-3. Build and start the four Java services. Each opens its own minimized window. Close a window to stop that service.
+3. Build and start the four Java services. Each opens its own minimized window. Close a window to stop that service. The script waits until all are ready. If one fails, it shows the cause and the log file.
 
    ```powershell
    ./gradlew -p microservices :product-service:product-service-main:bootJar :order-service:order-service-main:bootJar :customer-service:customer-service-main:bootJar :iam-service:iam-main:classes
