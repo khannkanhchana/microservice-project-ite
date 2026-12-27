@@ -32,6 +32,10 @@ public class InitRegisteredClient {
 
     private static final String OIDC_CLIENT_ID = "oidc-client";
     private static final String OIDC_CLIENT_SECRET = "secret";
+    private static final String SHOP_CLIENT_ID = "shop-web";
+
+    @Value("${iam.shop.base-url:http://localhost:3000}")
+    private String shopBaseUrl;
     private final PasswordEncoder clientSecretEncoder = PasswordEncoderFactories.createDelegatingPasswordEncoder();
 
     @Value("${iam.authorization-server.dcr.registrar-client-id:registrar-client}")
@@ -90,6 +94,24 @@ public class InitRegisteredClient {
             logger.warn("Repaired the local Postman OAuth client secret to match the configured development credential.");
         } else {
             logger.info("Verified the local Postman OAuth client secret.");
+        }
+
+        // Browser-based shop: a public client, so it has no secret and must use PKCE.
+        if (registeredClientRepository.findByClientId(SHOP_CLIENT_ID) == null) {
+            registeredClientRepository.save(RegisteredClient.withId(UUID.randomUUID().toString())
+                    .clientId(SHOP_CLIENT_ID)
+                    .clientAuthenticationMethod(ClientAuthenticationMethod.NONE)
+                    .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                    .redirectUri(shopBaseUrl + "/callback")
+                    .postLogoutRedirectUri(shopBaseUrl + "/")
+                    .scope(OidcScopes.OPENID)
+                    .scope(OidcScopes.PROFILE)
+                    .scope(OidcScopes.EMAIL)
+                    .clientSettings(ClientSettings.builder()
+                            .requireProofKey(true).requireAuthorizationConsent(false).build())
+                    .tokenSettings(tokenSettings)
+                    .build());
+            logger.info("Registered the shop website OAuth client.");
         }
 
         if (registrarClientSecret != null && !registrarClientSecret.isBlank()) {

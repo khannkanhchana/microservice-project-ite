@@ -64,6 +64,12 @@ public class OrderRepositoryAdapter implements OrderRepository {
                 .flatMap(this::loadOrder);
     }
 
+    @Override
+    public Flux<Order> findByCustomerId(UUID customerId) {
+        return repository.findAllByCustomerId(customerId)
+                .concatMap(this::loadOrder);
+    }
+
     private Mono<Order> loadOrder(OrderEntity entity) {
         return database.sql("""
                 SELECT id, product_name, quantity, price, sub_total

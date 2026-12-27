@@ -16,6 +16,8 @@ public final class IamAuthorizationJsonMapper {
     public static JsonMapper create() {
         BasicPolymorphicTypeValidator.Builder validator = BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType(IamUserDetails.class)
+                // ID token claims such as updated_at. Without it the token cannot be read back at logout.
+                .allowIfSubType(Long.class)
                 // These exact JDK collection implementations are emitted by the existing
                 // UserDetails and UsernamePasswordAuthenticationToken serialization.
                 .allowIfSubType(List.of().getClass())

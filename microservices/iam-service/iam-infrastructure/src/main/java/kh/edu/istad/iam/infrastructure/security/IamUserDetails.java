@@ -57,4 +57,10 @@ public final class IamUserDetails implements UserDetails, AuthenticatedUserIdent
     @Override public boolean isAccountNonLocked() { return accountNonLocked; }
     @Override public boolean isCredentialsNonExpired() { return credentialsNonExpired; }
     @Override public boolean isEnabled() { return enabled; }
+
+    /** SessionRegistry finds a user's sessions by equality, also after the principal is read back from JDBC. */
+    @Override public boolean equals(Object other) {
+        return this == other || other instanceof IamUserDetails that && java.util.Objects.equals(uuid, that.uuid);
+    }
+    @Override public int hashCode() { return java.util.Objects.hashCode(uuid); }
 }

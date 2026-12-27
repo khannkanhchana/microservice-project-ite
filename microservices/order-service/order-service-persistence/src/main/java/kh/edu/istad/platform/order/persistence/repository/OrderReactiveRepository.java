@@ -9,4 +9,5 @@ import java.util.UUID;
 
 public interface OrderReactiveRepository extends R2dbcRepository<OrderEntity, UUID> {
     Flux<OrderEntity> findAllBy(Pageable pageable);
+    Flux<OrderEntity> findAllByCustomerId(UUID customerId);
 }

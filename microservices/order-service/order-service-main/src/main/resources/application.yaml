@@ -27,7 +27,11 @@ spring:
   profiles:
     active: dev
   config:
-    import: "optional:consul:"
+    import:
+      - "optional:consul:"
+      - optional:file:.env[.properties]
+      - optional:file:../../.env[.properties]
+      - optional:file:../../../.env[.properties]
   cloud:
     consul:
       host: localhost
@@ -81,6 +85,8 @@ service:
   env: "dev"
 
 order:
+  # Shared with fastapi-payment-service (ORDER_INTERNAL_KEY). Empty disables /internal/orders.
+  internal-api-key: ${ORDER_INTERNAL_KEY:}
   clients:
     product-service:
       timeout: ${PRODUCT_GRPC_TIMEOUT:3s}

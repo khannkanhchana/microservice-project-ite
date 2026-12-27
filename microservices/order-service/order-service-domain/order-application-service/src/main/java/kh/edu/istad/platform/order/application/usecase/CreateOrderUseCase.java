@@ -113,7 +113,7 @@ public class CreateOrderUseCase {
 
         // Placeholder ID=0; will be re-indexed in the flatMap above
         return OrderItem.create(
-                new OrderItemId(0),
+                new OrderItemId(1),   // temporary; must be positive, replaced during re-index
                 OrderId.generate(),   // temporary; replaced during re-index
                 product,
                 item.quantity()

@@ -39,6 +39,14 @@ class IamAuthorizationJsonMapperTest {
     }
 
     @Test
+    void roundTripsLongIdTokenClaim() {
+        JsonMapper mapper = IamAuthorizationJsonMapper.create();
+        String json = mapper.writeValueAsString(new ObjectEnvelope(1798344937L));
+
+        assertEquals(1798344937L, mapper.readValue(json, ObjectEnvelope.class).payload());
+    }
+
+    @Test
     void rejectsApplicationTypesNotExplicitlyAllowedByValidator() {
         JsonMapper mapper = IamAuthorizationJsonMapper.create();
         String json = mapper.writeValueAsString(new ObjectEnvelope(new UntrustedPayload("value")));

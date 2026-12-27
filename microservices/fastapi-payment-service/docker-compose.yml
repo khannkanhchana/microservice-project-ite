@@ -1,0 +1,54 @@
+name: istad-payments
+
+services:
+  payment-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: payments
+      POSTGRES_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD in .env}
+    volumes:
+      - payment-db:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5544:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U payments -d payments"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  payment-service:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://payments:${PAYMENT_DB_PASSWORD}@payment-db:5432/payments
+      # The Java services run on the host.
+      ORDER_SERVICE_URL: http://host.docker.internal:9094
+      JWT_JWKS_URL: http://host.docker.internal:9000/oauth2/jwks
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      payment-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/srv/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    restart: unless-stopped
+
+  shop-web:
+    build: ../shop-web
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:3000:80"
+    depends_on:
+      payment-service:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  payment-db:

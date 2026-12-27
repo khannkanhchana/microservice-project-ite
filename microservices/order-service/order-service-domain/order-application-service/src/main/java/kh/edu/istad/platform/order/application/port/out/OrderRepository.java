@@ -20,4 +20,5 @@ public interface OrderRepository {
     Mono<Order> save(Order order);
 
     Mono<Order> findById(UUID orderId);
+    Flux<Order> findByCustomerId(UUID customerId);
 }
