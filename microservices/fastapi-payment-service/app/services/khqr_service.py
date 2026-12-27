@@ -1,6 +1,4 @@
 import base64
-import binascii
-import hashlib
 import io
 import time
 from decimal import Decimal
@@ -9,6 +7,7 @@ from uuid import uuid4
 import qrcode
 from app.core.exceptions import Problem
 from app.schemas.payment import Payment
+from app.services.checksums import crc16, md5
 
 
 # Prices belong to the backend. Replace with the university's catalog.
@@ -30,7 +29,7 @@ def tlv(tag, value):
 
 
 def checksum(prefix):
-    return f"{binascii.crc_hqx(prefix.encode('ascii'), 0xffff):04X}"
+    return f"{crc16(prefix.encode('ascii')):04X}"
 
 
 def parse(value):
@@ -82,7 +81,7 @@ def generate(settings, order, amount=None):
         raise Problem(500, "QR validation failed")
     return Payment(payment_id=uid, order=order, amount=amount, receiver=merchant["00"],
                    bill=bill, created_ms=start, expires_ms=end, qr=qr,
-                   md5=hashlib.md5(qr.encode(), usedforsecurity=False).hexdigest())
+                   md5=md5(qr.encode()))
 
 
 def png(qr):

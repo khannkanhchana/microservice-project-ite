@@ -15,7 +15,7 @@ Stripe ── signed webhook ─────────────────
 |---|---|
 | `app/routers/` | HTTP endpoints |
 | `app/schemas/` | Pydantic requests and responses |
-| `app/services/` | KHQR encoder, payment checks, checkout |
+| `app/services/` | KHQR encoder (`khqr_service.py`), hand-written CRC-16 and MD5 (`checksums.py`), payment checks, checkout |
 | `app/clients/` | `bakong_client.py`, `stripe_client.py`, `order_client.py` |
 | `app/repositories/`, `app/models/` | PostgreSQL |
 
